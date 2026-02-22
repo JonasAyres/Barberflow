@@ -1,0 +1,99 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: barberflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: barberflow_db
+      POSTGRES_USER: barberflow_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SUA_SENHA_AQUI}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dados:/var/lib/postgresql/data
+    networks:
+      - barberflow-rede
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barberflow_user -d barberflow_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: barberflow-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dados:/data
+    networks:
+      - barberflow-rede
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: barberflow-backend
+    restart: unless-stopped
+    ports:
+      - "5050:5050"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5050
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=barberflow_db;Username=barberflow_user;Password=${POSTGRES_PASSWORD:-SUA_SENHA_AQUI}"
+      ConnectionStrings__Redis: "redis:6379"
+      IA_SERVICE_URL: "http://ai-service:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - barberflow-rede
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: barberflow-ia
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: "postgresql://barberflow_user:barberflow_senha_2026@postgres:5432/barberflow_db"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - barberflow-rede
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: barberflow-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:5050
+    depends_on:
+      - backend
+    networks:
+      - barberflow-rede
+
+volumes:
+  postgres_dados:
+  redis_dados:
+
+networks:
+  barberflow-rede:
+    driver: bridge

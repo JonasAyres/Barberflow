@@ -1,0 +1,6 @@
+@BarberFlow.API_HostAddress = http://localhost:5190
+
+GET {{BarberFlow.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
